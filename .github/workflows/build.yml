@@ -1,0 +1,53 @@
+name: Build RoYou APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Распаковать проект
+        run: |
+          ZIP=$(ls -1 *.zip | head -1)
+          mkdir -p _src && unzip -q -o "$ZIP" -d _src
+          echo "ROOT=$(dirname "$(find _src -name settings.gradle.kts | head -1)")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Собрать release APK
+        working-directory: ${{ env.ROOT }}
+        run: gradle assembleRelease --no-daemon
+
+      - name: Подготовить APK
+        run: |
+          mkdir -p out
+          cp "$ROOT"/app/build/outputs/apk/release/*.apk out/RoYou-release.apk
+
+      - name: Сохранить артефакт
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoYou-Roblox-Redmi9T
+          path: out/RoYou-release.apk
+
+      - name: Опубликовать релиз
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" out/RoYou-release.apk \
+            --title "RoYou Roblox Launcher ($TAG)" \
+            --notes "Material You лаунчер для Roblox."
