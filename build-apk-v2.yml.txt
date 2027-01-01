@@ -1,0 +1,57 @@
+name: Build Roblox U APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-jdk@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Unpack project & place workflow
+        run: |
+          python3 - <<'EOF'
+          import zipfile, shutil, os
+          with zipfile.ZipFile("roblox-u-launcher-project.zip", "r") as zf:
+              zf.extractall("_unpacked")
+          src = os.path.join("_unpacked", "roblox-u-launcher")
+          for name in os.listdir(src):
+              dst = name
+              if os.path.exists(dst):
+                  if os.path.isdir(dst):
+                      shutil.rmtree(dst)
+                  else:
+                      os.remove(dst)
+              shutil.move(os.path.join(src, name), dst)
+          shutil.rmtree("_unpacked", ignore_errors=True)
+          os.makedirs(".github/workflows", exist_ok=True)
+          shutil.copyfile("build-apk.yml", ".github/workflows/build-apk.yml")
+          EOF
+
+      - name: Create Gradle Wrapper if missing
+        run: |
+          if [ ! -f gradlew ]; then
+            gradle wrapper --gradle-version 8.7
+          fi
+          chmod +x gradlew
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Roblox-U-Launcher-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
